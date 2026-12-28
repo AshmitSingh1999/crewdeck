@@ -3,93 +3,268 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="crewdeck-token" content="__CREWDECK_TOKEN__">
 <title>Crewdeck</title>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --ink:#16181d; --muted:#667085; --line:#e4e7ec; --work:#2563eb; --done:#16a34a; --idle:#98a2b3; --stop:#b45309; }
+  :root { --bg:#f4f5f7; --panel:#ffffff; --ink:#15171c; --muted:#667085; --line:#e4e7ec; --hover:#f0f2f5; --sel:#e8efff;
+          --accent:#2f5bea; --work:#2563eb; --done:#15803d; --idle:#98a2b3; --stop:#b45309; --chip:#eef1f5; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#0f1115; --card:#181b21; --ink:#eef0f4; --muted:#98a2b3; --line:#2a2f3a; --work:#60a5fa; --done:#4ade80; --idle:#667085; --stop:#fbbf24; }
+    :root { --bg:#0e1014; --panel:#16191f; --ink:#eceef2; --muted:#98a2b3; --line:#272c36; --hover:#1d2129; --sel:#1c2a4d;
+            --accent:#7aa2ff; --work:#60a5fa; --done:#4ade80; --idle:#667085; --stop:#fbbf24; --chip:#222732; }
   }
-  * { box-sizing: border-box; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  header { display:flex; align-items:baseline; gap:12px; padding:20px 24px 8px; }
-  h1 { font-size:20px; margin:0; }
-  #updated, .muted { color:var(--muted); font-size:12px; }
-  main { padding:8px 24px 40px; display:grid; gap:16px; max-width:1100px; }
-  .session { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
-  .top { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
-  .request { font-weight:600; font-size:15px; overflow-wrap:anywhere; }
-  .pill { font-size:12px; border-radius:999px; padding:2px 10px; border:1px solid var(--line); white-space:nowrap; }
+  button, input { font:inherit; color:inherit; }
+  .app { display:grid; grid-template-columns:260px 320px 1fr; height:100vh; }
+  .col { overflow-y:auto; border-right:1px solid var(--line); }
+  .col:last-child { border-right:0; }
+  .side { background:var(--panel); display:flex; flex-direction:column; }
+  .brand { padding:18px 18px 6px; font-size:18px; font-weight:700; }
+  .live { padding:0 18px 12px; color:var(--muted); font-size:12px; }
+  .label { padding:10px 18px 6px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .item { display:block; width:100%; text-align:left; background:none; border:0; padding:9px 18px; cursor:pointer; border-left:3px solid transparent; }
+  .item:hover { background:var(--hover); }
+  .item.sel { background:var(--sel); border-left-color:var(--accent); }
+  .item .t { font-weight:600; overflow-wrap:anywhere; }
+  .item .s { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+  .add { margin-top:auto; padding:14px 18px; border-top:1px solid var(--line); }
+  .add input { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--bg); }
+  .btn { border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  .btn:hover { background:var(--hover); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.primary:hover { filter:brightness(1.08); background:var(--accent); }
+  .add .btn { margin-top:8px; width:100%; }
+  .head { padding:18px 20px 12px; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; position:sticky; top:0; background:var(--bg); z-index:1; }
+  .head h2 { margin:0; font-size:16px; overflow-wrap:anywhere; }
+  .path { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+  .pill { font-size:11px; border-radius:999px; padding:1px 9px; border:1px solid var(--line); white-space:nowrap; color:var(--muted); }
   .pill.working { color:var(--work); border-color:var(--work); }
-  .pill.waiting, .pill.ended { color:var(--muted); }
-  .agents { margin-top:12px; border-top:1px solid var(--line); }
-  .agent { display:grid; grid-template-columns:14px 170px 1fr auto; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); align-items:start; }
-  .agent:last-child { border-bottom:0; }
-  .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; background:var(--idle); }
+  .row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .detail { padding:0 24px 40px; max-width:980px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .card h3 { margin:0 0 10px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+  .request { font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+  .stats { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .chip { background:var(--chip); border-radius:8px; padding:4px 10px; font-size:12px; }
+  .chip b { font-weight:600; }
+  .agent { display:grid; grid-template-columns:14px 160px 1fr auto; gap:10px; padding:10px 0; border-top:1px solid var(--line); align-items:start; }
+  .agent:first-of-type { border-top:0; }
+  .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; background:var(--idle); flex:none; }
   .dot.working { background:var(--work); animation:pulse 1.2s infinite; }
   .dot.done { background:var(--done); } .dot.stopped { background:var(--stop); }
-  @keyframes pulse { 50% { opacity:.35; } }
+  @keyframes pulse { 50% { opacity:.3; } }
+  @media (prefers-reduced-motion: reduce) { .dot.working { animation:none; } }
   .name { font-weight:600; overflow-wrap:anywhere; }
-  .task { overflow-wrap:anywhere; }
-  .summary { color:var(--muted); font-size:12px; margin-top:2px; overflow-wrap:anywhere; }
-  .empty { color:var(--muted); padding:40px 0; }
-  @media (max-width:700px) { .agent { grid-template-columns:14px 1fr; } .agent .when { grid-column:2; } .agent .what { grid-column:2; } }
+  .muted { color:var(--muted); font-size:12px; }
+  .wrap { overflow-wrap:anywhere; }
+  .log { max-height:460px; overflow-y:auto; }
+  .entry { display:grid; grid-template-columns:64px 1fr; gap:10px; padding:6px 0; border-top:1px solid var(--line); }
+  .entry:first-child { border-top:0; }
+  .entry .who { font-weight:600; }
+  .entry.tools .what { color:var(--muted); }
+  .entry.prompt .what { font-weight:600; }
+  .empty { color:var(--muted); padding:28px 20px; }
+  .note { margin:0 20px 12px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel); font-size:13px; overflow-wrap:anywhere; }
+  code { background:var(--chip); padding:1px 5px; border-radius:4px; font-size:12px; }
+  @media (max-width:1000px) { .app { grid-template-columns:1fr; height:auto; } .col { border-right:0; border-bottom:1px solid var(--line); overflow:visible; } .agent { grid-template-columns:14px 1fr; } .agent .w, .agent .n { grid-column:2; } }
 </style>
 </head>
 <body>
-<header><h1>Crewdeck</h1><span id="updated">connecting…</span></header>
-<main id="root"></main>
+<div class="app">
+  <nav class="col side" aria-label="Projects">
+    <div class="brand">Crewdeck</div>
+    <div class="live" id="live">connecting…</div>
+    <div class="label">Projects</div>
+    <div id="projects"></div>
+    <form class="add" id="addForm">
+      <label class="muted" for="addPath">Add a project folder</label>
+      <input id="addPath" placeholder="/full/path/to/folder" autocomplete="off" spellcheck="false">
+      <button class="btn" type="submit">Add project</button>
+    </form>
+  </nav>
+  <section class="col" aria-label="Sessions">
+    <div id="sessionsHead"></div>
+    <div id="note" class="note" hidden></div>
+    <div id="sessions"></div>
+  </section>
+  <main class="col" id="detail" aria-label="Session detail"></main>
+</div>
 <script>
+const TOKEN = document.querySelector('meta[name="crewdeck-token"]').content;
+const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const ago = (iso) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); if (s < 60) return s + 's ago'; if (s < 3600) return Math.round(s / 60) + ' min ago'; return Math.round(s / 3600) + ' h ago'; };
-const took = (a, b) => { const s = Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000)); return s < 60 ? s + 's' : Math.round(s / 60) + ' min'; };
+const ago = (iso) => { if (!iso) return 'never'; const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); if (s < 60) return s + 's ago'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' d ago'; };
+const took = (a, b) => { const s = Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; };
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const LABEL = { working: 'Working', waiting: 'Waiting for you', ended: 'Ended' };
 
-function render(state) {
-  const root = document.getElementById('root');
-  root.replaceChildren();
-  if (!state.sessions.length) {
-    root.append(el('div', 'empty', 'No activity in the last 24 hours. Start a Claude Code session with the Crewdeck plugin enabled and hand the chief a task.'));
-    return;
-  }
-  for (const s of state.sessions) {
-    const card = el('section', 'session');
-    const top = el('div', 'top');
-    const left = el('div');
-    left.append(el('div', 'request', s.request || 'Session started'));
-    left.append(el('div', 'muted', s.cwd + ' · last activity ' + ago(s.lastAt)));
-    top.append(left, el('span', 'pill ' + s.status, LABEL[s.status] || s.status));
-    card.append(top);
-    const list = el('div', 'agents');
-    if (!s.agents.length) list.append(el('div', 'agent muted', 'No specialist has been handed work in this session yet.'));
-    for (const a of s.agents) {
-      const row = el('div', 'agent');
-      row.append(el('span', 'dot ' + a.status));
-      const who = el('div');
-      who.append(el('div', 'name', a.name), el('div', 'muted', 'from ' + a.handedBy));
-      const what = el('div', 'what');
-      what.append(el('div', 'task', a.task || '(no task description)'));
-      if (a.status === 'working' && a.lastTool) what.append(el('div', 'summary', 'Using ' + a.lastTool));
-      if (a.status !== 'working' && a.summary) what.append(el('div', 'summary', a.summary));
-      const when = el('div', 'muted when', a.status === 'working' ? 'started ' + ago(a.startedAt) : (a.status === 'done' ? 'done in ' : 'stopped after ') + took(a.startedAt, a.endedAt));
-      row.append(who, what, when);
-      list.append(row);
-    }
-    card.append(list);
-    root.append(card);
+let state = { projects: [], sessions: [] };
+let selProject = null, selSession = null, lastSig = '', lastDraw = 0;
+
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-crewdeck-token': TOKEN }, body: JSON.stringify(body) });
+  return r.json();
+}
+function note(text) { const n = $('note'); n.hidden = !text; n.textContent = text || ''; }
+
+function describe(e) {
+  switch (e.kind) {
+    case 'prompt': return ['You', e.text || '(empty prompt)'];
+    case 'handoff': return [e.who, 'handed to ' + e.to + ': ' + (e.text || '(no task description)')];
+    case 'agent_done': return [e.who, 'finished' + (e.text ? ': ' + e.text : '')];
+    case 'reply': return ['Claude', e.text ? 'replied: ' + e.text : 'finished its turn'];
+    case 'tools': return [e.who, 'used ' + Object.entries(e.counts).map(([t, n]) => n > 1 ? t + ' ×' + n : t).join(', ')];
+    default: return ['', e.text || ''];
   }
 }
 
-async function tick() {
-  const u = document.getElementById('updated');
-  try {
-    const r = await fetch('/api/state', { cache: 'no-store' });
-    render(await r.json());
-    u.textContent = 'live · updated ' + new Date().toLocaleTimeString();
-  } catch {
-    u.textContent = 'dashboard server not reachable; retrying…';
+function renderProjects() {
+  const root = $('projects'); root.replaceChildren();
+  if (!state.projects.length) { root.append(el('div', 'empty', 'No projects yet. Add a folder below, or start Claude Code anywhere.')); return; }
+  for (const p of state.projects) {
+    const b = el('button', 'item' + (p.path === selProject ? ' sel' : ''));
+    b.append(el('div', 't', p.name));
+    b.append(el('div', 's', p.sessions ? p.sessions + (p.sessions === 1 ? ' session' : ' sessions') + (p.working ? ' · ' + p.working + ' working' : '') + ' · ' + ago(p.lastAt) : 'no sessions yet'));
+    b.onclick = () => { selProject = p.path; selSession = null; note(''); render(); };
+    root.append(b);
   }
 }
-tick(); setInterval(tick, 1500);
+
+function renderSessions() {
+  const head = $('sessionsHead'), root = $('sessions');
+  head.replaceChildren(); root.replaceChildren();
+  const p = state.projects.find((x) => x.path === selProject);
+  if (!p) { root.append(el('div', 'empty', 'Choose a project.')); return; }
+  const h = el('div', 'head');
+  const left = el('div');
+  left.append(el('h2', null, p.name), el('div', 'path', p.path));
+  const start = el('button', 'btn primary', 'New session');
+  start.title = 'Opens Claude Code in a terminal window, in this folder';
+  start.onclick = async () => {
+    start.disabled = true;
+    try {
+      const r = await post('/api/sessions', { path: p.path });
+      if (r.error) note(r.error);
+      else if (r.opened) note('Opened a terminal with Claude Code in this folder. It appears here after your first message.');
+      else note((r.reason || 'Could not open a terminal.') + ' Run this yourself: ' + r.command);
+    } catch { note('The dashboard server did not answer.'); }
+    start.disabled = false;
+  };
+  h.append(left, start);
+  head.append(h);
+  const list = state.sessions.filter((s) => s.cwd === p.path);
+  if (!list.length) { root.append(el('div', 'empty', 'No sessions in the last 7 days. Press "New session" to start one.')); return; }
+  for (const s of list) {
+    const b = el('button', 'item' + (s.id === selSession ? ' sel' : ''));
+    const top = el('div', 'row');
+    top.append(el('div', 't', s.request || 'Session started'), el('span', 'pill ' + s.status, LABEL[s.status] || s.status));
+    const running = s.agents.filter((a) => a.status === 'working').length;
+    b.append(top, el('div', 's', ago(s.lastAt) + ' · ' + s.agents.length + (s.agents.length === 1 ? ' agent' : ' agents') + (running ? ' (' + running + ' working)' : '')));
+    b.onclick = () => { selSession = s.id; render(); };
+    root.append(b);
+  }
+}
+
+function renderDetail() {
+  const root = $('detail');
+  const logEl = root.querySelector('.log');
+  const keep = logEl ? { top: logEl.scrollTop, bottom: logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 30, id: root.dataset.id } : null;
+  root.replaceChildren();
+  const s = state.sessions.find((x) => x.id === selSession);
+  if (!s) { root.append(el('div', 'empty', 'Choose a session to see its agents and activity.')); root.dataset.id = ''; return; }
+  root.dataset.id = s.id;
+  const head = el('div', 'head');
+  const left = el('div');
+  left.append(el('h2', null, 'Session'), el('div', 'path', 'started ' + ago(s.startedAt) + ' · last activity ' + ago(s.lastAt)));
+  head.append(left, el('span', 'pill ' + s.status, LABEL[s.status] || s.status));
+  root.append(head);
+  const body = el('div', 'detail');
+
+  const now = el('div', 'card');
+  now.append(el('h3', null, 'Current task'), el('div', 'request', s.request || 'Nothing asked yet'));
+  if (s.status !== 'working' && s.lastReply) now.append(el('div', 'muted wrap', 'Last reply: ' + s.lastReply));
+  if (s.status === 'working' && s.lastTool) now.append(el('div', 'muted', 'Claude is using ' + s.lastTool));
+  const stats = el('div', 'stats');
+  const chip = (n, label) => { const c = el('span', 'chip'); c.append(el('b', null, String(n)), document.createTextNode(' ' + label)); return c; };
+  const running = s.agents.filter((a) => a.status === 'working').length;
+  stats.append(chip(s.prompts, s.prompts === 1 ? 'message from you' : 'messages from you'), chip(s.agents.length, 'agents used'), chip(running, 'working now'), chip(s.toolCalls, 'tool calls'), chip(took(s.startedAt, s.lastAt), 'so far'));
+  now.append(stats);
+  body.append(now);
+
+  const agents = el('div', 'card');
+  agents.append(el('h3', null, 'Agents'));
+  if (!s.agents.length) agents.append(el('div', 'muted', 'No agent has been handed work in this session yet.'));
+  for (const a of [...s.agents].reverse()) {
+    const row = el('div', 'agent');
+    row.append(el('span', 'dot ' + a.status));
+    const who = el('div', 'n');
+    who.append(el('div', 'name', a.name), el('div', 'muted', 'from ' + a.handedBy));
+    const what = el('div', 'w');
+    what.append(el('div', 'wrap', a.task || '(no task description)'));
+    if (a.status === 'working') what.append(el('div', 'muted', (a.lastTool ? 'Using ' + a.lastTool + ' · ' : '') + a.toolCalls + ' tool calls'));
+    else if (a.summary) what.append(el('div', 'muted wrap', a.summary));
+    row.append(who, what, el('div', 'muted w', a.status === 'working' ? 'started ' + ago(a.startedAt) : (a.status === 'done' ? 'done in ' : 'stopped after ') + took(a.startedAt, a.endedAt)));
+    agents.append(row);
+  }
+  body.append(agents);
+
+  const logCard = el('div', 'card');
+  logCard.append(el('h3', null, 'Activity log'));
+  const log = el('div', 'log');
+  if (!s.timeline.length) log.append(el('div', 'muted', 'Nothing yet.'));
+  for (const e of s.timeline) {
+    const [who, text] = describe(e);
+    const row = el('div', 'entry ' + e.kind);
+    const what = el('div', 'what wrap');
+    if (who) what.append(el('span', 'who', who + ' '));
+    what.append(document.createTextNode(text));
+    row.append(el('div', 'muted', clock(e.ts)), what);
+    log.append(row);
+  }
+  logCard.append(log);
+  body.append(logCard);
+  root.append(body);
+  if (keep && keep.id === s.id && !keep.bottom) log.scrollTop = keep.top; else log.scrollTop = log.scrollHeight;
+}
+
+function render() {
+  if (!state.projects.some((p) => p.path === selProject)) selProject = state.projects[0] ? state.projects[0].path : null;
+  const inProject = state.sessions.filter((s) => s.cwd === selProject);
+  if (!inProject.some((s) => s.id === selSession)) selSession = inProject[0] ? inProject[0].id : null;
+  renderProjects(); renderSessions(); renderDetail();
+}
+
+$('addForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const path = $('addPath').value.trim();
+  if (!path) return;
+  try {
+    const r = await post('/api/projects', { path });
+    if (r.error) { note(r.error); return; }
+    $('addPath').value = ''; selProject = r.path; selSession = null; note(''); lastSig = ''; await tick();
+  } catch { note('The dashboard server did not answer.'); }
+};
+
+async function tick() {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    const next = await r.json();
+    // Redraw only when something changed (or every 20 s to refresh the
+    // "ago" labels), so a click is never lost to a redraw.
+    const sig = JSON.stringify([next.projects, next.sessions]);
+    const stale = Date.now() - lastDraw > 20000;
+    state = next;
+    if (sig === lastSig && !stale) return;
+    lastSig = sig; lastDraw = Date.now();
+    const working = state.sessions.filter((s) => s.status === 'working').length;
+    $('live').textContent = 'live · ' + working + (working === 1 ? ' session working' : ' sessions working');
+    render();
+  } catch {
+    $('live').textContent = 'dashboard server not reachable; retrying…';
+  }
+}
+tick(); setInterval(tick, 2000);
 </script>
 </body>
 </html>
