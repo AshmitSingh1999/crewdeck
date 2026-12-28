@@ -47,7 +47,7 @@
   /* Icons */
   .ico { width:16px; height:16px; flex:none; overflow:visible; display:block; }
   .c-working { color:var(--work); } .c-your_turn { color:var(--turn); } .c-idle, .c-ended, .c-none { color:var(--idle); }
-  .c-done { color:var(--done); } .c-stopped { color:var(--stop); }
+  .c-done { color:var(--done); } .c-stopped, .c-needs_you { color:var(--stop); }
   .ico .ring { fill:none; stroke:currentColor; stroke-width:1.5; opacity:0; transform-box:fill-box; transform-origin:center; }
   .ping .ring { animation:ping 900ms ease-out var(--d, 0ms) 3; }
   @keyframes ping { from { transform:scale(1); opacity:.9; } to { transform:scale(1.8); opacity:0; } }
@@ -77,12 +77,47 @@
   .count { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 10px; border-radius:6px; border:0; background:none; font-weight:600; white-space:nowrap; }
   .count:hover { background:var(--hover); }
   .count .short { display:none; }
+  /* "Needs you": first and strongest in the bar; a triangle, not colour alone */
+  .count.need { background:var(--stop-bg); color:var(--stop); box-shadow:inset 0 0 0 1px var(--stop); }
+  .count.need:hover { background:color-mix(in srgb, var(--stop-bg) 90%, var(--stop)); }
+  .count.need.zero { background:none; box-shadow:none; color:var(--text-2); font-weight:500; }
+  .count.need.zero:hover { background:var(--hover); }
+  .count.need.zero .ico { color:var(--idle); }
   .conn { display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:12px; white-space:nowrap; }
   .conn .ico { width:12px; height:12px; }
   .conn.live .ico { color:var(--done); } .conn.off .ico { color:var(--stop); }
   .conn .w { color:var(--text); font-weight:600; } .conn.off .w { color:var(--stop); }
   .banner { flex:none; min-height:32px; display:flex; align-items:center; padding:6px 16px; background:var(--stop-bg); color:var(--stop); font-weight:500; }
   .banner[hidden] { display:none; }
+
+  /* Needs you: a popover under the status bar (brief 6, elevation) */
+  .inbox { position:fixed; top:52px; left:12px; z-index:10; width:min(560px, calc(100vw - 24px)); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain;
+           background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 16px var(--pop); }
+  .inbox[hidden] { display:none; }
+  .ihead { position:sticky; top:0; z-index:1; background:var(--surface); display:flex; align-items:center; gap:8px; padding:8px 8px 8px 16px; box-shadow:0 1px 0 var(--border); }
+  .ihead h2 { font-size:15px; line-height:22px; font-weight:600; }
+  .ihead .sum { flex:1; font-size:12px; color:var(--text-2); }
+  .inote { padding:8px 16px; font-size:12px; line-height:16px; color:var(--text-2); }
+  .iitem { width:100%; border:0; border-top:1px solid var(--border); background:none; text-align:left; display:flex; flex-direction:column; gap:4px; padding:12px 16px; }
+  .iitem:hover { background:var(--hover); }
+  .iitem:focus-visible { outline-offset:-2px; }
+  .ik { display:flex; align-items:center; gap:6px; font-size:12px; line-height:16px; font-weight:600; color:var(--stop); min-width:0; }
+  .ik .wt { color:var(--text-3); font-weight:400; white-space:nowrap; }
+  .is, .ia { font-size:12px; line-height:16px; color:var(--text-2); }
+  .is b { color:var(--text); font-weight:600; }
+  .iempty { padding:24px 16px; text-align:center; color:var(--text-2); }
+  .iempty .t { font-size:14px; line-height:20px; font-weight:600; color:var(--text); }
+  .ifoot { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; padding:12px 16px; border-top:1px solid var(--border); font-size:12px; line-height:16px; color:var(--text-2); }
+  .ifoot span { flex:1 1 200px; }
+  /* What is asked: shared by the inbox and the session callout */
+  .qblk { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .qh { font-size:11px; line-height:16px; letter-spacing:.06em; text-transform:uppercase; font-weight:600; color:var(--text-3); }
+  .qt { font-size:14px; line-height:20px; font-weight:500; color:var(--text); overflow-wrap:anywhere; --lines:3; }
+  .qt code, .qt .mono { font:12px/18px var(--mono); background:var(--chip); padding:1px 4px; border-radius:4px; }
+  .qt.none { font-weight:400; color:var(--text-3); font-style:italic; }
+  /* Options are shown, not offered: flat tags with no hover, never buttons */
+  .chips { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:12px; line-height:16px; color:var(--text-2); min-width:0; }
+  .chip { display:inline-block; max-width:100%; padding:1px 6px; border-radius:4px; border:1px solid var(--border); color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:inherit; }
 
   /* Panes */
   .app { flex:1; min-height:0; display:grid; grid-template-columns:248px 340px minmax(0,1fr); }
@@ -147,6 +182,7 @@
   .dhead { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
   .pill { display:inline-flex; align-items:center; gap:6px; height:20px; padding:2px 8px; border-radius:999px; font-size:12px; line-height:16px; font-weight:600; }
   .pill .ico { width:12px; height:12px; }
+  .pill.c-needs_you { background:var(--stop-bg); }
   .pill.c-working { background:var(--work-bg); } .pill.c-your_turn { background:var(--turn-bg); } .pill.c-idle, .pill.c-ended { background:var(--idle-bg); }
   .dtitle { font-size:18px; line-height:26px; font-weight:600; overflow-wrap:anywhere; }
   .clamp { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; -webkit-line-clamp:var(--lines, 2); }
@@ -157,6 +193,16 @@
   .now .reply { grid-column:2; color:var(--text-2); overflow-wrap:anywhere; --lines:2; }
   .now .actor { border:0; background:none; padding:0; font-weight:600; color:var(--accent); min-height:24px; }
   .now .actor:hover { text-decoration:underline; }
+  .callout { background:var(--surface); border:1px solid var(--stop); border-left-width:4px; border-radius:8px; padding:12px 16px; display:flex; flex-direction:column; gap:12px; scroll-margin-top:16px; }
+  .callout .ch { display:flex; align-items:center; gap:6px; font-size:14px; line-height:20px; font-weight:600; color:var(--stop); }
+  .citem { display:flex; flex-direction:column; gap:6px; min-width:0; }
+  .citem + .citem { border-top:1px solid var(--border); padding-top:12px; }
+  .ck { font-size:12px; line-height:16px; color:var(--text-2); overflow-wrap:anywhere; }
+  .ck .kw { color:var(--stop); font-weight:600; }
+  .ck b { font-weight:600; color:var(--text); }
+  .chint { font-size:12px; line-height:16px; color:var(--text-3); }
+  .cterm { display:flex; gap:6px; align-items:flex-start; color:var(--text-2); overflow-wrap:anywhere; min-width:0; }
+  .cterm .ico { margin-top:2px; }
   .sec { display:flex; flex-direction:column; }
   .shead { position:sticky; top:0; z-index:2; background:var(--bg); box-shadow:0 1px 0 var(--border); min-height:36px;
            display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; padding:4px 0; margin-bottom:4px; }
@@ -225,6 +271,7 @@
   .entry.tools .tl { margin-left:8px; }
   .entry.quiet .txt { color:var(--text-3); }
   .entry.agent_done .ico { color:var(--done); }
+  .entry.ask .ico { color:var(--stop); }
   .entry.new { border-left-color:var(--accent); }
   .entry .res { color:var(--text-2); }
   .entry .clamp { --lines:2; }
@@ -266,6 +313,7 @@
     .brand { margin-right:4px; }
     .count { padding:0 6px; }
     .count .full, .conn .ago { display:none; }
+    .inbox { left:8px; width:calc(100vw - 16px); }
     .count .short { display:inline; }
     .counts .quiet .full { display:none; }
     .entries { padding-left:0; }
@@ -281,6 +329,8 @@
 <a class="skip" href="#detail">Skip to session</a>
 <template id="icons">
   <svg data-i="working" viewBox="0 0 16 16" class="ico"><circle class="ring" cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="5" fill="currentColor"/></svg>
+  <svg data-i="needs_you" viewBox="0 0 16 16" class="ico"><path d="M8 2L14.5 13.5H1.5z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>
+  <svg data-i="needs_none" viewBox="0 0 16 16" class="ico"><path d="M8 2.8L13.7 12.8H2.3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
   <svg data-i="your_turn" viewBox="0 0 16 16" class="ico"><rect x="4.46" y="4.46" width="7.07" height="7.07" transform="rotate(45 8 8)" fill="currentColor"/></svg>
   <svg data-i="idle" viewBox="0 0 16 16" class="ico"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
   <svg data-i="ended" viewBox="0 0 16 16" class="ico"><rect x="4" y="4" width="8" height="8" fill="currentColor"/></svg>
@@ -307,8 +357,9 @@
   <div class="counts" id="counts"><span class="quiet">Connecting…</span></div>
   <div class="conn" id="conn"></div>
   <button class="btn" id="pause" type="button" data-key="pause"
-    title="Pause live updates (P). Keys: ↑ ↓ or J K move in a list, Home End first and last, [ ] previous and next project, W next working session, Y next your-turn session, Esc clear filter or collapse, P pause or resume">Pause</button>
+    title="Pause live updates (P). Keys: N what needs you, ↑ ↓ or J K move in a list, Home End first and last, [ ] previous and next project, W next working session, Y next your-turn session, Esc clear filter or collapse, P pause or resume">Pause</button>
 </header>
+<section class="inbox" id="inbox" aria-labelledby="inboxH" tabindex="-1" hidden></section>
 <div class="banner" id="banner" role="status" hidden></div>
 <div class="app" id="app">
   <nav class="pane rail" id="rail" aria-label="Projects">
@@ -324,7 +375,7 @@
           <div class="row"><button class="btn primary" type="submit">Add</button><button class="btn text" type="button" id="addCancel">Cancel</button></div>
         </form>
       </div>
-      <p class="hint">↑↓ move · W working · Y your turn · P pause</p>
+      <p class="hint">↑↓ move · N needs you · W working · Y your turn · P pause</p>
     </div>
   </nav>
   <section class="pane listpane" id="listPane" aria-label="Sessions">
@@ -373,6 +424,7 @@ function icon(name, cls) {
   return n;
 }
 const statusIcon = (st) => icon(st === 'none' ? 'idle' : st, 'c-' + st);
+const waitEl = (iso) => h('span', { 'data-wait': iso, title: V.fullDate(iso) }, V.waiting(iso, nowMs()));
 const agoEl = (iso) => h('span', { 'data-ago': iso, title: V.fullDate(iso) }, V.ago(iso, nowMs()));
 const clockEl = (iso) => h('time', { datetime: iso, title: V.fullDate(iso) }, V.clock(iso, nowMs()));
 const sel1 = (key) => document.querySelector('[data-key="' + CSS.escape(key) + '"]');
@@ -397,7 +449,7 @@ const ui = {
   detailOpen: false, paused: false, vanished: false,
   expanded: new Set(), moreDone: new Set(), turnOpen: new Map(), moreText: new Set(),
   filter: 'all', agentFilter: null, seenAtOpen: null, openedAt: 0,
-  addOpen: false, note: null, placeholder: null, busy: false,
+  addOpen: false, note: null, placeholder: null, busy: false, inboxOpen: false,
 };
 const conn = { state: 'connecting', lastOk: 0, lastData: null, kind: '' };
 const frozen = { projects: null, sessions: null };
@@ -485,12 +537,13 @@ function capture() {
   }
   return {
     key: a && a.dataset ? a.dataset.key : null,
-    rail: $('rail').scrollTop, list: $('listPane').scrollTop, detail: d.scrollTop, anchor, sid: sel.session,
+    rail: $('rail').scrollTop, list: $('listPane').scrollTop, detail: d.scrollTop, anchor, sid: sel.session, inbox: $('inbox').scrollTop,
   };
 }
 function restore(k, focusKey) {
   $('rail').scrollTop = k.rail;
   $('listPane').scrollTop = k.list;
+  $('inbox').scrollTop = k.inbox;
   const d = $('detail');
   if (k.sid === sel.session) {
     d.scrollTop = k.detail;
@@ -504,6 +557,8 @@ function restore(k, focusKey) {
   if (want && (focusKey || lost)) {
     const el = sel1(want);
     if (el) el.focus({ preventScroll: !focusKey });
+    // An item answered while focused: stay in the inbox rather than lose focus.
+    else if (ui.inboxOpen && String(want).startsWith('ask:')) $('inbox').focus({ preventScroll: true });
   }
 }
 
@@ -512,6 +567,8 @@ function render(focusKey) {
   normalize();
   document.body.classList.toggle('show-detail', phoneMQ.matches && ui.detailOpen && !!sel.session);
   renderCounts();
+  renderInbox();
+  document.title = V.docTitle(data ? V.openAsks(data.sessions).length : 0);
   renderProjects();
   renderListHead();
   renderNote();
@@ -527,7 +584,12 @@ function renderCounts() {
   if (!data) { box.replaceChildren(h('span', { class: 'quiet' }, 'Connecting…')); return; }
   const n = (ph) => data.sessions.filter((s) => s.phase === ph).length;
   const w = n('working'), y = n('your_turn');
-  const kids = [];
+  const asks = V.openAsks(data.sessions).length;
+  const kids = [h('button', {
+    class: 'count need' + (asks ? '' : ' zero'), type: 'button', 'data-key': 'count:needs_you',
+    'aria-expanded': ui.inboxOpen ? 'true' : 'false', 'aria-controls': 'inbox',
+    'aria-label': asks ? V.needWord(asks) : 'Nothing needs you', title: 'Show what needs you (N)', onclick: toggleInbox,
+  }, icon(asks ? 'needs_you' : 'needs_none', 'c-needs_you'), h('span', { class: 'full' }, asks ? V.needWord(asks) : 'Nothing needs you'), h('span', { class: 'short' }, String(asks)))];
   const btn = (ph, count, word, key) => {
     const b = h('button', {
       class: 'count c-' + ph, type: 'button', 'data-key': key, 'aria-label': count + ' ' + word + '. Go to the next one',
@@ -537,8 +599,126 @@ function renderCounts() {
   };
   if (w) kids.push(btn('working', w, 'working', 'count:working'));
   if (y) kids.push(btn('your_turn', y, 'your turn', 'count:your_turn'));
-  if (!kids.length) kids.push(h('span', { class: 'quiet' }, h('span', { class: 'full' }, 'Nothing running'), h('span', { class: 'short', 'aria-hidden': 'true' }, '')));
+  if (kids.length === 1) kids.push(h('span', { class: 'quiet' }, h('span', { class: 'full' }, 'Nothing running'), h('span', { class: 'short', 'aria-hidden': 'true' }, '')));
   box.replaceChildren(...kids);
+}
+
+// ---------- Needs you: the inbox and the session callout ----------
+const ASK_PHRASE = { decision: 'is waiting on a decision', approval: 'needs your approval', input: 'needs your input', question: 'asked you a question' };
+const byOldest = (list) => list.slice().sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
+
+// What is asked, as text and plain option tags. inButton: phrasing content only.
+function askBody(a, inButton) {
+  const box = (cls, ...kids) => h(inButton ? 'span' : 'div', { class: cls }, ...kids);
+  const clamp = inButton ? ' clamp' : '';
+  const chips = (opts) => (opts && opts.length
+    ? box('chips', h('span', null, 'Options:'), opts.map((o) => h('span', { class: 'chip', title: o }, o)))
+    : null);
+  if (a.kind === 'decision' && (a.questions || []).length) {
+    return a.questions.map((q) => box('qblk',
+      q.header && q.question ? h('span', { class: 'qh' }, q.header) : null,
+      h('span', { class: 'qt' + clamp }, q.question || q.header || 'No question text was recorded.'),
+      chips(q.options)));
+  }
+  if ((a.kind === 'approval' || a.kind === 'input') && a.tool && a.detail) {
+    return box('qblk', h('span', { class: 'qt' + clamp }, a.tool + ' ', h('code', null, a.detail)));
+  }
+  const line = V.askLine(a);
+  if (line === V.ASK_WORD[a.kind]) return box('qblk', h('span', { class: 'qt none' }, 'No details were recorded.'));
+  return box('qblk', h('span', { class: 'qt' + clamp }, line));
+}
+
+function projectName(path) { const p = findProject(path); return p ? p.name : V.tildePath(path); }
+
+function renderInbox() {
+  const box = $('inbox');
+  box.hidden = !ui.inboxOpen;
+  if (!ui.inboxOpen) { box.replaceChildren(); return; }
+  const items = data ? V.openAsks(data.sessions) : [];
+  const head = h('div', { class: 'ihead' }, h('h2', { id: 'inboxH' }, 'Needs you'),
+    h('span', { class: 'sum' }, items.length ? V.plural(items.length, 'open item') + ', oldest first' : ''),
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Close', title: 'Close (Esc)', 'data-key': 'inbox-x', onclick: () => closeInbox(true) }, icon('close')));
+  let body;
+  if (!data) body = h('p', { class: 'iempty' }, 'Connecting…');
+  else if (!items.length) {
+    body = h('div', { class: 'iempty' }, h('p', { class: 't' }, 'Nothing needs you'),
+      h('p', null, 'Questions, approvals and decisions from any session show up here.'));
+  } else {
+    body = [h('p', { class: 'inote' }, "Answer each one in its session's terminal. Choose an item to open its session here."),
+      h('ul', { class: 'ilist', 'aria-labelledby': 'inboxH' }, items.map(inboxItem))];
+  }
+  box.replaceChildren(...[head, body, notifyControl()].flat().filter(Boolean));
+}
+
+function inboxItem(x) {
+  return h('li', null, h('button', { class: 'iitem', type: 'button', 'data-key': 'ask:' + x.id, onclick: () => openAsk(x) },
+    h('span', { class: 'ik' }, icon('needs_you'), h('span', { class: 'one' }, V.ASK_WORD[x.kind] || 'Needs you'), h('span', { class: 'wt' }, '· ', waitEl(x.since))),
+    h('span', { class: 'is one', title: x.title }, h('b', null, projectName(x.cwd)), ' · ', x.title),
+    x.agentId ? h('span', { class: 'ia one' }, 'From ' + (x.agent || 'agent') + ' · ' + (x.task || 'No task description')) : null,
+    askBody(x, true)));
+}
+
+function toggleInbox() {
+  ui.inboxOpen = !ui.inboxOpen;
+  render(ui.inboxOpen ? firstAskKey() : 'count:needs_you');
+}
+function firstAskKey() {
+  const items = data ? V.openAsks(data.sessions) : [];
+  return items[0] ? 'ask:' + items[0].id : 'inbox-x';
+}
+function closeInbox(focusBack) {
+  if (!ui.inboxOpen) return;
+  ui.inboxOpen = false;
+  render(focusBack ? 'count:needs_you' : null);
+}
+// N: open the inbox at its first item; inside it, go to the next item.
+function nextAsk() {
+  if (!ui.inboxOpen) { ui.inboxOpen = true; render(firstAskKey()); return; }
+  const items = [...$('inbox').querySelectorAll('.iitem')];
+  if (!items.length) { sel1('inbox-x').focus(); return; }
+  const i = items.indexOf(document.activeElement);
+  items[(i + 1) % items.length].focus();
+}
+function openAsk(x) {
+  ui.inboxOpen = false;
+  select(x.cwd, x.sessionId, { open: true, focusKey: 'callout' });
+}
+
+// Desktop alerts: off unless the person turns them on here; never asked on load.
+const canNotify = () => 'Notification' in window && window.isSecureContext;
+const notifyOn = () => canNotify() && Notification.permission === 'granted' && store.get('crewdeck.notify') === 'on';
+function notifyControl() {
+  if (!canNotify()) return null;
+  if (Notification.permission === 'denied') return h('p', { class: 'ifoot' }, "Desktop alerts are blocked for this page in your browser's settings.");
+  const on = notifyOn();
+  return h('div', { class: 'ifoot' },
+    h('span', null, on ? 'Desktop alerts are on: new items alert you while this tab is in the background.' : 'Desktop alerts are off.'),
+    h('button', { class: 'btn', type: 'button', 'data-key': 'notify', onclick: toggleNotify }, on ? 'Turn off desktop alerts' : 'Turn on desktop alerts'));
+}
+async function toggleNotify() {
+  if (notifyOn()) { store.set('crewdeck.notify', 'off'); render('notify'); return; }
+  let perm = Notification.permission;
+  if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch { perm = 'denied'; } }
+  store.set('crewdeck.notify', perm === 'granted' ? 'on' : 'off');
+  render('notify');
+}
+function desktopAlert(a, where) {
+  if (!notifyOn() || (!document.hidden && document.hasFocus())) return;
+  try { new Notification('Needs you · ' + where, { body: (V.ASK_WORD[a.kind] || 'Needs you') + ': ' + V.askLine(a), tag: 'crewdeck-' + a.id }); } catch { /* not allowed here */ }
+}
+
+function callout(s) {
+  const asks = byOldest(s.asks || []);
+  if (!asks.length) return null;
+  const p = findProject(s.cwd);
+  return h('section', { class: 'callout', tabindex: '-1', 'data-key': 'callout', 'aria-labelledby': 'calloutH' },
+    h('h3', { class: 'ch', id: 'calloutH' }, icon('needs_you'), asks.length > 1 ? asks.length + ' things in this session need you' : 'This session needs you'),
+    asks.map((a) => h('div', { class: 'citem' },
+      h('p', { class: 'ck' }, h('span', { class: 'kw' }, V.ASK_WORD[a.kind] || 'Needs you'), ' · ', waitEl(a.since),
+        a.agentId ? [' · from ', h('b', null, a.agent || 'agent'), ': ', a.task || 'No task description'] : null),
+      askBody(a, false),
+      a.kind === 'question' ? h('p', { class: 'chint' }, "Claude's last reply ended with a question, so it may be waiting for your answer.") : null)),
+    h('p', { class: 'cterm' }, icon('terminal'), h('span', null, 'Answer in the terminal where this session runs' + (p ? ' (' + V.tildePath(p.path) + ')' : '') + '. This page shows what is asked; it cannot answer for you.')));
 }
 
 function ordered(list, keyOf, which) {
@@ -696,7 +876,7 @@ function renderDetail() {
     return;
   }
   root.setAttribute('aria-label', 'Session: ' + s.title);
-  root.replaceChildren(h('div', { class: 'dwrap' }, back, detailHead(s), nowLine(s), agentsSection(s), activitySection(s)));
+  root.replaceChildren(h('div', { class: 'dwrap' }, back, detailHead(s), callout(s), nowLine(s), agentsSection(s), activitySection(s)));
 }
 
 function goBack() { ui.detailOpen = false; render('s:' + sel.session); }
@@ -729,7 +909,9 @@ function nowLine(s) {
   const line = h('div', { class: 'line one' });
   const box = h('div', { class: 'now' }, h('span', { class: 'label' }, 'Now'), line);
   if (ui.vanished) line.append('The session you had open is older than 7 days, so the newest one is shown. ');
-  if (s.phase === 'working') {
+  // While it needs you, the Now line still says what else is going on.
+  const phase = s.phase === 'needs_you' ? V.sessionPhase({ ...s, asks: [] }, n) : s.phase;
+  if (phase === 'working') {
     const busy = V.orderAgents(s.agents).filter((a) => a.status === 'working');
     if (busy.length === 1) {
       const a = busy[0];
@@ -743,7 +925,7 @@ function nowLine(s) {
       line.append('Claude is ' + (s.lastTool ? 'using ' + V.toolLabel(s.lastTool).text : 'working') + ' · ', agoEl(s.lastAt));
     }
     line.title = line.textContent;
-  } else if (s.phase === 'ended') {
+  } else if (phase === 'ended') {
     line.append('Session ended ', agoEl(s.lastAt), REASON[s.endReason] ? ' (' + REASON[s.endReason] + ')' : '');
   } else {
     line.append('Claude finished ', agoEl(s.lastAt), '.');
@@ -953,6 +1135,17 @@ function entryRow(e, byId, isNew) {
     case 'notice':
       ic = icon('info'); li.classList.add('quiet'); body = [e.text || 'A background task reported back'];
       break;
+    case 'ask': {
+      ic = icon('needs_you');
+      const who = e.agentId ? e.who : 'Claude';
+      const generic = !e.text || e.text === V.ASK_WORD[e.askKind];
+      body = clampText([h('b', null, who), ' ' + (ASK_PHRASE[e.askKind] || 'needs you'), generic ? '' : ': ' + e.text], 'more:' + key, true);
+      break;
+    }
+    case 'resolved':
+      ic = icon('check'); li.classList.add('quiet');
+      body = [h('div', { class: 'one', title: e.about || '' }, (e.text || 'Resolved') + (e.about ? ': ' + e.about : ''))];
+      break;
     default:
       ic = icon('dot'); li.classList.add('quiet'); body = [e.text || ''];
   }
@@ -991,7 +1184,7 @@ function listboxKeys(root, which) {
       render(phoneMQ.matches ? 'back' : null);
       if (!phoneMQ.matches) $('detail').focus();
       return;
-    } else if (which === 'projects' && k.length === 1 && /\S/.test(k) && !'wWyYpP[]'.includes(k)) {
+    } else if (which === 'projects' && k.length === 1 && /\S/.test(k) && !'nNwWyYpP[]'.includes(k)) {
       typed = nowMs() - typedAt > 600 ? k.toLowerCase() : typed + k.toLowerCase();
       typedAt = nowMs();
       const names = opts.map((o) => (findProject(o.dataset.id) || {}).name || '');
@@ -1025,6 +1218,26 @@ function listboxKeys(root, which) {
   root.addEventListener('pointerleave', release);
   root.addEventListener('focusout', release);
 }
+// Arrow keys move between inbox items; a click outside closes the inbox.
+$('inbox').addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const items = [...$('inbox').querySelectorAll('.iitem')];
+  const i = items.indexOf(document.activeElement);
+  if (i < 0) return;
+  const k = e.key;
+  let j = null;
+  if (k === 'ArrowDown' || k === 'j' || k === 'J') j = Math.min(items.length - 1, i + 1);
+  else if (k === 'ArrowUp' || k === 'k' || k === 'K') j = Math.max(0, i - 1);
+  else if (k === 'Home') j = 0;
+  else if (k === 'End') j = items.length - 1;
+  if (j == null) return;
+  e.preventDefault();
+  items[j].focus();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!ui.inboxOpen || $('inbox').contains(e.target) || (e.target.closest && e.target.closest('[data-key="count:needs_you"]'))) return;
+  closeInbox(false);
+});
 listboxKeys($('projects'), 'projects');
 listboxKeys($('sessions'), 'sessions');
 
@@ -1052,10 +1265,12 @@ document.addEventListener('keydown', (e) => {
   switch (e.key) {
     case '[': stepProject(-1); break;
     case ']': stepProject(1); break;
+    case 'n': case 'N': nextAsk(); break;
     case 'w': case 'W': jump('working'); break;
     case 'y': case 'Y': jump('your_turn'); break;
     case 'p': case 'P': togglePause(); break;
     case 'Escape': {
+      if (ui.inboxOpen) { closeInbox($('inbox').contains(document.activeElement) || document.activeElement === sel1('count:needs_you')); break; }
       if (ui.agentFilter) { clearAgentFilter(); break; }
       const a = document.activeElement;
       if (a && a.getAttribute('aria-expanded') === 'true' && a.id !== 'addToggle') { a.click(); break; }
@@ -1167,10 +1382,11 @@ function flushSay() {
   if (items.length === 1) msg = items[0].text;
   else {
     const out = [];
-    for (const verb of ['status', 'started', 'finished', 'stopped']) {
+    for (const verb of ['ask', 'status', 'started', 'finished', 'stopped']) {
       const of = items.filter((x) => x.verb === verb);
       if (!of.length) continue;
-      if (verb === 'status') out.push(of[of.length - 1].text);
+      if (verb === 'ask') out.push(of.length === 1 ? of[0].text : of.length + ' new items need you. Press N to see them');
+      else if (verb === 'status') out.push(of[of.length - 1].text);
       else out.push(of.length === 1 ? of[0].text : of.length + ' agents ' + verb);
     }
     msg = out.join('. ');
@@ -1182,7 +1398,7 @@ function announce(prev, next) {
   const o = prev.sessions.find((s) => s.id === sel.session);
   const n = next.sessions.find((s) => s.id === sel.session);
   if (!o || !n) return;
-  if (o.phase !== n.phase) say('status', 'Session is now ' + V.PHASE_WORD[n.phase].toLowerCase());
+  if (o.phase !== n.phase && n.phase !== 'needs_you') say('status', 'Session is now ' + V.PHASE_WORD[n.phase].toLowerCase());
   const before = new Map(o.agents.map((a) => [a.id, a.status]));
   for (const a of n.agents) {
     const was = before.get(a.id);
@@ -1190,6 +1406,21 @@ function announce(prev, next) {
     if (!was && a.status === 'working') say('started', what.replace('%s', 'started'));
     else if (was === 'working' && a.status === 'done') say('finished', what.replace('%s', 'finished'));
     else if (was === 'working' && a.status === 'stopped') say('stopped', what.replace('%s', 'stopped'));
+  }
+}
+
+// New items that need you are announced from every project, not only the
+// selected session, and raise a desktop alert if the person turned those on.
+function announceAsks(prev, next) {
+  if (!prev) return;
+  const old = new Set(V.openAsks(prev.sessions).map((a) => a.id));
+  for (const a of V.openAsks(next.sessions)) {
+    if (old.has(a.id)) continue;
+    const p = next.projects.find((x) => x.path === a.cwd);
+    const where = p ? p.name : V.tildePath(a.cwd);
+    const line = V.askLine(a);
+    say('ask', 'Needs you in ' + where + (a.agentId ? ', from ' + (a.agent || 'an agent') : '') + ': ' + line + (/[.?!]$/.test(line) ? '' : '.') + ' Press N to see it.');
+    desktopAlert(a, where);
   }
 }
 
@@ -1240,6 +1471,7 @@ async function tick() {
     const prev = data;
     detectMotion(prev, next);
     announce(prev, next);
+    announceAsks(prev, next);
     data = next;
     lastSig = sig;
     if (!prev) {
@@ -1273,6 +1505,10 @@ setInterval(() => {
   const n = nowMs();
   for (const el of document.querySelectorAll('[data-ago]')) {
     const t = V.ago(el.dataset.ago, n);
+    if (el.textContent !== t) el.textContent = t;
+  }
+  for (const el of document.querySelectorAll('[data-wait]')) {
+    const t = V.waiting(el.dataset.wait, n);
     if (el.textContent !== t) el.textContent = t;
   }
 }, 10000);
