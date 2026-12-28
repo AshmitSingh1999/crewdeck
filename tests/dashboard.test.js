@@ -30,7 +30,7 @@ test('hook events written by the logger show up in the dashboard API', async () 
     assert.equal(page.status, 200);
     assert.match(await page.text(), /Crewdeck/);
     assert.equal((await fetch(base + '/nope')).status, 404);
-    assert.equal((await fetch(base + '/api/state', { method: 'POST' })).status, 405);
+    assert.equal((await fetch(base + '/api/state', { method: 'PUT' })).status, 405);
   } finally {
     server.close();
   }

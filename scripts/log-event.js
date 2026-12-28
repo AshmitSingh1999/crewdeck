@@ -36,6 +36,7 @@ function trim(input, now) {
       }
       break;
     case 'SubagentStop':
+    case 'Stop':
       e.summary = clip(input.last_assistant_message);
       break;
     case 'SessionEnd':

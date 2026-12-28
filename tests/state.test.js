@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildState, parseLines } = require('../scripts/state');
+const { buildState, buildProjects, parseLines } = require('../scripts/state');
 const { trim } = require('../scripts/log-event');
 
 const S = 's1';
@@ -95,4 +95,67 @@ test('the log keeps hand-off details but not the contents of other tool calls', 
   assert.ok(!JSON.stringify(handoff).includes('private'));
   const prompt = trim({ hook_event_name: 'UserPromptSubmit', session_id: S, prompt: 'a'.repeat(1000) }, now);
   assert.equal(prompt.prompt.length, 300);
+});
+
+test('the timeline summarises a session: prompt, hand-off, collapsed tool runs, results', () => {
+  const who = { agent_id: 'a1', agent_type: 'crewdeck:job-scout' };
+  const { sessions } = buildState([
+    ev('SessionStart', { source: 'startup' }),
+    ev('UserPromptSubmit', { prompt: 'Find roles' }),
+    ev('PreToolUse', { tool_name: 'Read' }),
+    ev('PreToolUse', { tool_name: 'Read' }),
+    ev('PreToolUse', { tool_name: 'Agent', description: 'Scout roles', subagent_type: 'crewdeck:job-scout' }),
+    ev('SubagentStart', who),
+    ev('PreToolUse', { tool_name: 'WebSearch', ...who }),
+    ev('PreToolUse', { tool_name: 'WebSearch', ...who }),
+    ev('PreToolUse', { tool_name: 'WebFetch', ...who }),
+    ev('SubagentStop', { ...who, summary: 'Found 6 roles' }),
+    ev('Stop', { summary: 'Here are six roles.' }),
+  ]);
+  const s = sessions[0];
+  assert.deepEqual(s.timeline.map((e) => e.kind), ['start', 'prompt', 'tools', 'handoff', 'tools', 'agent_done', 'reply']);
+  assert.deepEqual(s.timeline[2], { ts: s.timeline[2].ts, kind: 'tools', who: 'chief', counts: { Read: 2 } });
+  assert.deepEqual(s.timeline[4].counts, { WebSearch: 2, WebFetch: 1 });
+  assert.equal(s.timeline[4].who, 'job-scout');
+  assert.deepEqual({ who: s.timeline[3].who, to: s.timeline[3].to, text: s.timeline[3].text }, { who: 'chief', to: 'job-scout', text: 'Scout roles' });
+  assert.equal(s.lastReply, 'Here are six roles.');
+  assert.deepEqual({ prompts: s.prompts, toolCalls: s.toolCalls, agentCalls: s.agents[0].toolCalls }, { prompts: 1, toolCalls: 6, agentCalls: 3 });
+});
+
+test('the timeline keeps only the most recent entries', () => {
+  const events = [];
+  for (let i = 0; i < 400; i++) events.push(ev('UserPromptSubmit', { prompt: 'p' + i }));
+  const { sessions } = buildState(events);
+  assert.equal(sessions[0].timeline.length, 150);
+  assert.equal(sessions[0].timeline.at(-1).text, 'p399');
+});
+
+test('a session stays in the project it started in', () => {
+  const { sessions } = buildState([
+    { ts: 't1', event: 'SessionStart', session_id: 'x', cwd: '/work/app' },
+    { ts: 't2', event: 'PreToolUse', session_id: 'x', cwd: '/tmp/elsewhere', tool_name: 'Bash' },
+  ]);
+  assert.equal(sessions[0].cwd, '/work/app');
+});
+
+test('projects group sessions by folder and include saved folders with no sessions', () => {
+  const { sessions } = buildState([
+    { ts: '2026-01-01T10:00:00Z', event: 'UserPromptSubmit', session_id: 'a', cwd: '/work/app', prompt: 'x' },
+    { ts: '2026-01-01T11:00:00Z', event: 'Stop', session_id: 'b', cwd: '/work/app' },
+    { ts: '2026-01-01T09:00:00Z', event: 'Stop', session_id: 'c', cwd: '/work/site' },
+  ]);
+  const projects = buildProjects(sessions, ['/work/new', '/work/app']);
+  assert.deepEqual(projects.map((p) => p.name), ['app', 'site', 'new']);
+  assert.deepEqual(projects[0], { path: '/work/app', name: 'app', saved: true, sessions: 2, working: 1, lastAt: '2026-01-01T11:00:00Z' });
+  assert.deepEqual({ sessions: projects[2].sessions, saved: projects[2].saved, lastAt: projects[2].lastAt }, { sessions: 0, saved: true, lastAt: null });
+});
+
+test('notices from Claude Code itself are not shown as something the user asked', () => {
+  const { sessions } = buildState([
+    ev('UserPromptSubmit', { prompt: 'Build the page' }),
+    ev('UserPromptSubmit', { prompt: '<task-notification> <task-id>b1</task-id> ...' }),
+  ]);
+  assert.equal(sessions[0].request, 'Build the page');
+  assert.equal(sessions[0].prompts, 1);
+  assert.deepEqual(sessions[0].timeline.map((e) => e.kind), ['prompt', 'notice']);
 });

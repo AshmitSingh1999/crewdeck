@@ -1,6 +1,6 @@
 {
   "name": "crewdeck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Claude Code plugin: a chief, a crew of specialist agents, and a live local dashboard",
   "license": "MIT",
