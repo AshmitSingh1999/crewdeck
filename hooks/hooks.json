@@ -1,0 +1,12 @@
+{
+  "description": "Crewdeck activity log: appends one line per event to a local file that the dashboard reads. Nothing leaves this machine.",
+  "hooks": {
+    "SessionStart":     [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/log-event.js\"", "async": true, "timeout": 10 }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/log-event.js\"", "async": true, "timeout": 10 }] }],
+    "PreToolUse":       [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/log-event.js\"", "async": true, "timeout": 10 }] }],
+    "SubagentStart":    [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/log-event.js\"", "async": true, "timeout": 10 }] }],
+    "SubagentStop":     [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/log-event.js\"", "async": true, "timeout": 10 }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/log-event.js\"", "async": true, "timeout": 10 }] }],
+    "SessionEnd":       [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/log-event.js\"", "async": true, "timeout": 10 }] }]
+  }
+}
