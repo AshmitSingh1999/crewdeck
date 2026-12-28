@@ -168,7 +168,7 @@
 
   // A turn runs from one prompt to the next. Newest turn first; entries
   // inside a turn stay oldest first.
-  function buildTurns(timeline, agents) {
+  function buildTurns(timeline, agents, truncated) {
     const status = new Map((agents || []).map((a) => [a.id, a.status]));
     const turns = [];
     let cur = null;
@@ -179,7 +179,7 @@
         continue;
       }
       if (!cur) {
-        cur = { key: 'start', prompt: null, title: e.text === 'Session resumed' ? 'Session resumed' : 'Session started', ts: e.ts, endTs: e.ts, entries: [] };
+        cur = { key: 'start', prompt: null, title: truncated ? 'Earlier activity' : e.text === 'Session resumed' ? 'Session resumed' : 'Session started', ts: e.ts, endTs: e.ts, entries: [] };
         turns.push(cur);
       }
       cur.entries.push(e);

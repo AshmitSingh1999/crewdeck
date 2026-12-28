@@ -144,6 +144,9 @@ test('turns: one per prompt, newest first, each with a short summary', () => {
   assert.deepEqual(V.buildTurns([], []), []);
   const stopped = V.buildTurns([{ ts: t(1), kind: 'prompt', text: 'x' }, { ts: t(2), kind: 'handoff', agentId: 'z' }], [{ id: 'z', status: 'stopped' }]);
   assert.equal(stopped[0].stopped, 1);
+  // When older entries were dropped, the leading turn did not start the session.
+  const cut = V.buildTurns([{ ts: t(1), kind: 'tools', counts: { Read: 1 } }], [], true);
+  assert.equal(cut[0].title, 'Earlier activity');
 });
 
 test('activity filters', () => {
