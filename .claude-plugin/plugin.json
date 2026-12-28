@@ -1,0 +1,10 @@
+{
+  "name": "crewdeck",
+  "description": "A small crew of specialist agents run by a chief, with a local dashboard showing which agent is working on what. Add your own specialists on the go.",
+  "version": "0.1.0",
+  "author": { "name": "Ashmit Singh" },
+  "homepage": "https://github.com/AshmitSingh1999/crewdeck",
+  "repository": "https://github.com/AshmitSingh1999/crewdeck",
+  "license": "MIT",
+  "keywords": ["agents", "multi-agent", "dashboard", "job-search", "research"]
+}

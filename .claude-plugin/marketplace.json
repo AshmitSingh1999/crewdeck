@@ -1,0 +1,12 @@
+{
+  "name": "crewdeck",
+  "description": "Crewdeck: a chief, a crew of specialist agents, and a live dashboard",
+  "owner": { "name": "Ashmit Singh" },
+  "plugins": [
+    {
+      "name": "crewdeck",
+      "source": "./",
+      "description": "A small crew of specialist agents run by a chief, with a local dashboard showing which agent is working on what."
+    }
+  ]
+}
