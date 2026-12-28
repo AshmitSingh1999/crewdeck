@@ -147,7 +147,7 @@ test('projects group sessions by folder and include saved folders with no sessio
   const projects = buildProjects(sessions, ['/work/new', '/work/app']);
   assert.deepEqual(projects.map((p) => p.name), ['app', 'site', 'new']);
   assert.deepEqual(projects[0], {
-    path: '/work/app', name: 'app', saved: true, sessions: 2, working: 1, yourTurn: 0, idle: 1, ended: 0,
+    path: '/work/app', name: 'app', saved: true, sessions: 2, needsYou: 0, working: 1, yourTurn: 0, idle: 1, ended: 0,
     phase: 'working', lastAt: '2026-01-01T11:00:00Z',
   });
   assert.deepEqual({ sessions: projects[2].sessions, saved: projects[2].saved, lastAt: projects[2].lastAt }, { sessions: 0, saved: true, lastAt: null });
