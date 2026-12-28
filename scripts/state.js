@@ -3,27 +3,39 @@
 // sessions, the agents that were handed work inside each one, and a short
 // summarised timeline of what happened.
 
+const { sessionPhase, topPhase } = require('./view');
+
 const short = (type) => (type || 'agent').split(':').pop();
 const MAX_TIMELINE = 150;
+// Claude Code delivers its own notices (a background task finishing, an
+// agent's message) as prompts that start with a tag. They are not the user's.
+const NOTICE = /^<[a-z][\w-]*[\s>]/i;
+const NOTICE_TEXT = { 'task-notification': 'A background task reported back', 'agent-message': 'An agent sent a message back' };
+const SLASH_ONLY = /^\/[\w:.-]+$/;
 
 function addEntry(s, entry) {
   s.timeline.push(entry);
-  if (s.timeline.length > MAX_TIMELINE) s.timeline.shift();
+  if (s.timeline.length > MAX_TIMELINE) { s.timeline.shift(); s.timelineTruncated = true; }
 }
 
 // Tool calls are noisy, so a run of them by the same actor becomes one line:
-// "job-scout used WebSearch ×4, WebFetch ×2".
-function addTool(s, who, tool, ts) {
+// "job-scout used WebSearch ×4, WebFetch ×2". Actors are told apart by agent
+// id, because parallel agents often share one name.
+function addTool(s, who, agentId, tool, ts) {
   const last = s.timeline[s.timeline.length - 1];
-  if (last && last.kind === 'tools' && last.who === who) {
+  if (last && last.kind === 'tools' && (last.agentId || 'chief') === (agentId || 'chief')) {
     last.counts[tool] = (last.counts[tool] || 0) + 1;
     last.ts = ts;
   } else {
-    addEntry(s, { ts, kind: 'tools', who, counts: { [tool]: 1 } });
+    const entry = { ts, kind: 'tools', who, counts: { [tool]: 1 } };
+    if (agentId) entry.agentId = agentId;
+    addEntry(s, entry);
   }
 }
 
-function buildState(events) {
+const bump = (map, key) => { map[key] = (map[key] || 0) + 1; };
+
+function buildState(events, now = Date.now()) {
   const sessions = new Map();
 
   for (const ev of events) {
@@ -32,8 +44,9 @@ function buildState(events) {
     if (!s) {
       s = {
         id: ev.session_id, cwd: ev.cwd || '', startedAt: ev.ts, lastAt: ev.ts,
-        status: 'working', request: '', lastReply: '', lastTool: '', prompts: 0, toolCalls: 0,
-        agents: [], timeline: [], _pending: [], _byId: new Map(),
+        status: 'working', request: '', lastReply: '', lastTool: '', prompts: 0, toolCalls: 0, tools: {},
+        endReason: '', timelineTruncated: false,
+        agents: [], timeline: [], _pending: [], _byId: new Map(), _lastReal: '', _resumed: false,
       };
       sessions.set(ev.session_id, s);
     }
@@ -42,21 +55,23 @@ function buildState(events) {
     // from agents working elsewhere must not move it.
     if (!s.cwd && ev.cwd) s.cwd = ev.cwd;
     const agent = ev.agent_id ? s._byId.get(ev.agent_id) : null;
+    if (agent) agent.lastAt = ev.ts;
 
     switch (ev.event) {
       case 'SessionStart':
         s.status = 'waiting';
+        s._resumed = ev.source === 'resume';
         addEntry(s, { ts: ev.ts, kind: 'start', who: 'session', text: ev.source === 'resume' ? 'Session resumed' : 'Session started' });
         break;
       case 'UserPromptSubmit':
         s.status = 'working';
-        // Claude Code also delivers its own notices (a background task
-        // finishing, for example) as prompts. They are not the user's words.
-        if (/^<(task-notification|system-reminder)\b/.test(ev.prompt || '')) {
-          addEntry(s, { ts: ev.ts, kind: 'notice', who: 'session', text: 'A background task reported back' });
+        if (NOTICE.test(ev.prompt || '')) {
+          const tag = /^<([\w-]+)/.exec(ev.prompt)[1].toLowerCase();
+          addEntry(s, { ts: ev.ts, kind: 'notice', who: 'session', text: NOTICE_TEXT[tag] || 'Claude Code added a notice' });
           break;
         }
         s.request = ev.prompt || s.request;
+        if (ev.prompt && !SLASH_ONLY.test(ev.prompt.trim())) s._lastReal = ev.prompt;
         s.prompts += 1;
         addEntry(s, { ts: ev.ts, kind: 'prompt', who: 'you', text: ev.prompt || '' });
         break;
@@ -67,12 +82,13 @@ function buildState(events) {
           // Remember the hand-off until the matching agent reports in.
           s._pending.push({
             task: ev.description || '', type: ev.subagent_type || '',
-            by: ev.agent_id ? ev.agent_type || 'agent' : 'chief',
+            by: ev.agent_id ? ev.agent_type || 'agent' : 'chief', byId: ev.agent_id || '',
           });
         }
-        if (agent) { agent.lastTool = ev.tool_name; agent.toolCalls += 1; }
-        else if (!ev.agent_id) { s.lastTool = ev.tool_name; s.status = 'working'; }
-        if (!handoff) addTool(s, agent ? agent.name : ev.agent_id ? short(ev.agent_type) : 'chief', ev.tool_name || 'tool', ev.ts);
+        const tool = ev.tool_name || 'tool';
+        if (agent) { agent.lastTool = ev.tool_name; agent.toolCalls += 1; bump(agent.tools, tool); }
+        else if (!ev.agent_id) { s.lastTool = ev.tool_name; s.status = 'working'; bump(s.tools, tool); }
+        if (!handoff) addTool(s, agent ? agent.name : ev.agent_id ? short(ev.agent_type) : 'chief', ev.agent_id, tool, ev.ts);
         break;
       }
       case 'SubagentStart': {
@@ -83,11 +99,13 @@ function buildState(events) {
         const a = {
           id: ev.agent_id, type: ev.agent_type || 'agent', name: short(ev.agent_type),
           task: p ? p.task : '', handedBy: p ? short(p.by) : 'chief',
-          status: 'working', startedAt: ev.ts, endedAt: null, lastTool: '', toolCalls: 0, summary: '',
+          status: 'working', startedAt: ev.ts, endedAt: null, lastAt: ev.ts, lastTool: '', toolCalls: 0, tools: {}, summary: '',
         };
         s._byId.set(a.id, a);
         s.agents.push(a);
-        addEntry(s, { ts: ev.ts, kind: 'handoff', who: a.handedBy, to: a.name, text: a.task });
+        const entry = { ts: ev.ts, kind: 'handoff', who: a.handedBy, to: a.name, text: a.task, agentId: a.id };
+        if (p && p.byId) entry.byAgentId = p.byId;
+        addEntry(s, entry);
         break;
       }
       case 'SubagentStop':
@@ -95,7 +113,7 @@ function buildState(events) {
           agent.status = 'done';
           agent.endedAt = ev.ts;
           agent.summary = ev.summary || '';
-          addEntry(s, { ts: ev.ts, kind: 'agent_done', who: agent.name, text: agent.summary });
+          addEntry(s, { ts: ev.ts, kind: 'agent_done', who: agent.name, text: agent.summary, agentId: agent.id });
         }
         break;
       case 'Stop':
@@ -105,6 +123,7 @@ function buildState(events) {
         break;
       case 'SessionEnd':
         s.status = 'ended';
+        s.endReason = ev.reason || '';
         for (const a of s.agents) if (a.status === 'working') { a.status = 'stopped'; a.endedAt = ev.ts; }
         addEntry(s, { ts: ev.ts, kind: 'end', who: 'session', text: 'Session ended' });
         break;
@@ -113,27 +132,40 @@ function buildState(events) {
     }
   }
 
-  const out = [...sessions.values()].map(({ _pending, _byId, ...s }) => s);
+  const out = [...sessions.values()].map(({ _pending, _byId, _lastReal, _resumed, ...s }) => {
+    // The row title: the latest real prompt; a bare slash command only when
+    // there is nothing better.
+    s.title = _lastReal || s.request || (_resumed ? 'Session resumed' : 'Session started');
+    s.phase = sessionPhase(s, now);
+    return s;
+  });
   out.sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
   return { sessions: out };
 }
 
 // Groups sessions by the folder they started in, and adds folders the user
 // saved by hand so a project shows up before its first session.
-function buildProjects(sessions, savedPaths = []) {
+// Counts use each session's phase; the project takes its most urgent one.
+function buildProjects(sessions, savedPaths = [], now = Date.now()) {
   const projects = new Map();
   const get = (p) => {
     if (!projects.has(p)) {
-      projects.set(p, { path: p, name: p.split('/').filter(Boolean).pop() || p, saved: false, sessions: 0, working: 0, lastAt: null });
+      projects.set(p, {
+        path: p, name: p.split('/').filter(Boolean).pop() || p, saved: false,
+        sessions: 0, working: 0, yourTurn: 0, idle: 0, ended: 0, phase: null, lastAt: null,
+      });
     }
     return projects.get(p);
   };
+  const KEY = { working: 'working', your_turn: 'yourTurn', idle: 'idle', ended: 'ended' };
   for (const p of savedPaths) get(p).saved = true;
   for (const s of sessions) {
     if (!s.cwd) continue;
     const pr = get(s.cwd);
+    const phase = s.phase || sessionPhase(s, now);
     pr.sessions += 1;
-    if (s.status === 'working') pr.working += 1;
+    pr[KEY[phase]] += 1;
+    pr.phase = topPhase([pr.phase, phase]);
     if (!pr.lastAt || s.lastAt > pr.lastAt) pr.lastAt = s.lastAt;
   }
   return [...projects.values()].sort((a, b) => {

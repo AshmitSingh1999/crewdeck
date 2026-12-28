@@ -67,3 +67,25 @@ test('the fallback command quotes awkward folder names; other platforms get the 
   assert.equal(r.opened, false);
   assert.equal(r.command, "cd '/some/dir' && claude");
 });
+
+test('the API carries each session\'s phase and title, and the page carries the display helpers inline', async () => {
+  const now = new Date().toISOString();
+  fs.mkdirSync(process.env.CREWDECK_HOME, { recursive: true });
+  fs.writeFileSync(path.join(process.env.CREWDECK_HOME, 'events.jsonl'), [
+    { ts: now, event: 'UserPromptSubmit', session_id: 'p1', cwd: project, prompt: 'Plan the launch' },
+    { ts: now, event: 'Stop', session_id: 'p1', cwd: project },
+  ].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  try {
+    await withServer(async ({ base }) => {
+      const state = await (await fetch(base + '/api/state')).json();
+      assert.deepEqual({ phase: state.sessions[0].phase, title: state.sessions[0].title }, { phase: 'your_turn', title: 'Plan the launch' });
+      assert.deepEqual({ yourTurn: state.projects[0].yourTurn, phase: state.projects[0].phase }, { yourTurn: 1, phase: 'your_turn' });
+      const html = await (await fetch(base + '/')).text();
+      assert.ok(!html.includes('__CREWDECK_VIEW__'), 'the placeholder is replaced');
+      assert.match(html, /function sessionPhase\(/);
+      assert.ok(!/(src|href)=["']?https?:/i.test(html), 'the page loads nothing from the network');
+    });
+  } finally {
+    fs.rmSync(path.join(process.env.CREWDECK_HOME, 'events.jsonl'));
+  }
+});

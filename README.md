@@ -2,7 +2,7 @@
 
 A small crew of specialist agents for [Claude Code](https://claude.com/claude-code), run by a chief, with a local dashboard that shows which agent is working on what, across all your sessions. Add your own specialists on the go.
 
-**Status: version 0.2, still small.** It shows your projects, sessions and agents with a summarised activity log, and opens new terminal sessions per project. It does not yet let you stop or message an agent from the page (see [What it does not do yet](#what-it-does-not-do-yet)).
+**Status: version 0.3, still small.** It shows your projects, sessions and agents with a summarised activity log, and opens new terminal sessions per project. It does not yet let you stop or message an agent from the page (see [What it does not do yet](#what-it-does-not-do-yet)).
 
 ## What you get
 
@@ -11,7 +11,7 @@ A small crew of specialist agents for [Claude Code](https://claude.com/claude-co
 | `/crewdeck:chief <task>` | Breaks a task into pieces, hands each to the best specialist, checks the results and gives one answer |
 | `/crewdeck:add-agent <speciality>` | Creates a new specialist from a one-line description, for example "an expert in Indian GST rules for small exporters" |
 | `/crewdeck:dashboard` | Starts the local dashboard page |
-| Dashboard at `http://127.0.0.1:4317` | Your projects on the left, each project's sessions from the last 7 days, and for the chosen session: the current task, the agents handed work (by whom, their task, working or done) and a summarised activity log that updates every 2 seconds |
+| Dashboard at `http://127.0.0.1:4317` | A status bar with how many sessions are working or waiting for you across all projects; your projects; each project's sessions from the last 7 days; and for the chosen session: what is happening now, the agents handed work (task, who handed it over, working, done or stopped, on a shared time track) and the activity log as one collapsible turn per message. Updates every 2 seconds |
 | "New session" button | Opens Claude Code in a terminal window in the chosen project's folder (macOS Terminal; on other systems it gives you the command to run) |
 
 ### The starting crew
@@ -51,9 +51,13 @@ To try it from a local copy without installing: `claude --plugin-dir /path/to/cr
 /crewdeck:chief Find backend roles in Bengaluru that fit resume.md, profile the top three companies, and tailor my resume for the best one
 ```
 
-Then watch the dashboard. Each row is one agent: its name, who handed it the work, the task, and what it is doing now. The activity log underneath reads like a short diary: what you asked, each hand-off, runs of tool calls collapsed into one line ("job-scout used WebSearch ×4, WebFetch ×2"), each agent's result and Claude's reply.
+Then watch the dashboard. The bar at the top counts sessions that are **Working** and sessions where it is **Your turn**, across all projects; click a count to go to the next one. Each session reads Working, Your turn, Idle (your turn, but nothing for 30 minutes) or Ended, always as an icon and a word.
 
-A project is any folder a session was started in. To list a folder before its first session, paste its full path under "Add a project folder". "New session" then opens Claude Code there in a terminal; you talk to Claude in the terminal as usual, and the session shows up on the page after your first message.
+For the chosen session, each agent row leads with its task, then the agent type and a bar on the session's time axis, so you can see which agents ran in parallel. Click a row for who handed it over, its start and finish times, the tools it used and its final message, or to show only that agent in the log. The activity log is one turn per message you sent, newest first: each turn has a summary line ("4 min · 2 agents · 23 tool calls"), and what arrived since you last looked is marked as new. Inside a turn: each hand-off, runs of tool calls collapsed into one line ("job-scout  WebSearch ×4, WebFetch ×2"), each agent's result and Claude's reply.
+
+The page keeps your place: selection, opened rows, scroll position and keyboard focus survive the live updates. Keys: `↑` `↓` (or `J` `K`), `Home`, `End` move in the project and session lists; `[` `]` previous and next project; `W` next working session; `Y` next session waiting for you; `P` pause or resume updates; `Esc` clears the agent filter or closes what is open. It works from phone width up, in light and dark mode, and respects reduced motion.
+
+A project is any folder a session was started in. To list a folder before its first session, use "Add project" below the project list and paste its full path. "New session" then opens Claude Code there in a terminal; you talk to Claude in the terminal as usual, and the session shows up on the page after your first message.
 
 To add a specialist of your own:
 
@@ -74,7 +78,7 @@ Claude Code session(s) ── hooks ──▶ ~/.claude/crewdeck/events.jsonl �
 - **Agents** are Markdown files in `agents/`, each with a description (when to use it), a tool list (what it may touch) and instructions.
 - **The chief** is a skill: instructions that make the main session coordinate, delegate and check, instead of doing everything itself.
 - **Hooks** (`hooks/hooks.json`) run a small script on session start and end, on each prompt, on each tool call, and when an agent starts or stops. The script appends one line to a local log.
-- **The dashboard** (`scripts/dashboard.js`) is a dependency-free Node server bound to `127.0.0.1`. It reads the log and serves one page that refreshes every 2 seconds.
+- **The dashboard** (`scripts/dashboard.js`) is a dependency-free Node server bound to `127.0.0.1`. It reads the log and serves one self-contained page (`scripts/dashboard.html`, with the display rules from `scripts/view.js` inlined) that refreshes every 2 seconds.
 - **Opening a session** runs `claude` in a new terminal window in a folder you listed as a project. The page proves it is the page with a token created each time the server starts; requests without it, or from another website, are refused. The folder path is passed as an argument and never pasted into a command line.
 
 ## Privacy
@@ -98,10 +102,12 @@ The log is one file, `~/.claude/crewdeck/events.jsonl`. Delete it whenever you l
 ## Develop
 
 ```
-npm test                     # 19 tests, no dependencies
+npm test                     # 45 tests, no dependencies
 claude plugin validate .
 claude --plugin-dir .        # run a session with your working copy
 ```
+
+The dashboard's design (layout, colours, wording, keyboard map and an acceptance checklist) is in `docs/ui/design-brief.md`. It was written by `.claude/agents/ui-design-researcher.md`, a project agent you can run before changing the page.
 
 ## License
 
