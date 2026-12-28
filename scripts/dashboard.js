@@ -51,9 +51,9 @@ function readState(now = Date.now()) {
     text = buf.toString('utf8');
     if (start > 0) text = text.slice(text.indexOf('\n') + 1);
   } catch { /* no log yet */ }
-  const state = buildState(parseLines(text));
+  const state = buildState(parseLines(text), now);
   state.sessions = state.sessions.filter((s) => now - Date.parse(s.lastAt) < WINDOW_MS);
-  state.projects = buildProjects(state.sessions, readSaved());
+  state.projects = buildProjects(state.sessions, readSaved(), now);
   state.generatedAt = new Date(now).toISOString();
   return state;
 }
@@ -78,7 +78,12 @@ function readBody(req) {
 }
 
 function createServer({ launch = launchTerminal, token = crypto.randomBytes(24).toString('hex') } = {}) {
-  const page = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8').replace('__CREWDECK_TOKEN__', token);
+  // One self-contained page: the shared display rules (view.js) are inlined
+  // where the page asks for them, and the token goes into a meta tag.
+  const view = fs.readFileSync(path.join(__dirname, 'view.js'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8')
+    .replace('/*__CREWDECK_VIEW__*/', () => view)
+    .replace('__CREWDECK_TOKEN__', () => token);
   const json = (res, code, body) => {
     res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -113,7 +118,7 @@ function createServer({ launch = launchTerminal, token = crypto.randomBytes(24).
           return json(res, 200, { ok: true });
         }
         const dir = checkDir(body.path);
-        if (!dir) return json(res, 400, { error: 'That is not a folder on this machine. Give the full path, for example /Users/you/Desktop/my-project.' });
+        if (!dir) return json(res, 400, { error: "That folder doesn't exist on this machine. Give the full path, for example /Users/you/code/my-app." });
         if (url === '/api/projects') {
           writeSaved([...readSaved(), dir]);
           return json(res, 200, { ok: true, path: dir });
