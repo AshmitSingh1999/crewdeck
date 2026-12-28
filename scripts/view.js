@@ -9,8 +9,13 @@
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const IDLE_AFTER_MS = 30 * 60 * 1000;
   const QUIET_AFTER_MS = 10 * 60 * 1000;
-  const PHASES = ['working', 'your_turn', 'idle', 'ended'];
-  const PHASE_WORD = { working: 'Working', your_turn: 'Your turn', idle: 'Idle', ended: 'Ended' };
+  // Most urgent first. "Needs you" outranks Working: a working session can
+  // be blocked on an approval.
+  const PHASES = ['needs_you', 'working', 'your_turn', 'idle', 'ended'];
+  const PHASE_WORD = { needs_you: 'Needs you', working: 'Working', your_turn: 'Your turn', idle: 'Idle', ended: 'Ended' };
+  // What kind of thing a session is waiting on you for. "question" is a
+  // heuristic (Claude's reply ended with "?"), so it is worded as such.
+  const ASK_WORD = { decision: 'Waiting on a decision', approval: 'Needs your approval', input: 'Needs your input', question: 'Asked you a question' };
   const AGENT_WORD = { working: 'Working', done: 'Done', stopped: 'Stopped' };
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -110,6 +115,7 @@
 
   function sessionPhase(s, now) {
     if (s.status === 'ended') return 'ended';
+    if ((s.asks || []).length) return 'needs_you';
     if (s.status === 'working' || (s.agents || []).some((a) => a.status === 'working')) return 'working';
     const t = parse(s.lastAt);
     return t != null && now - t < IDLE_AFTER_MS ? 'your_turn' : 'idle';
@@ -124,6 +130,7 @@
   function projectLine(p) {
     if (!p.sessions) return 'No sessions yet';
     const urgent = [];
+    if (p.needsYou) urgent.push(needWord(p.needsYou));
     if (p.working) urgent.push(p.working + ' working');
     if (p.yourTurn) urgent.push(p.yourTurn + ' your turn');
     if (urgent.length) return urgent.concat(plural(p.sessions, 'session')).join(' · ');
@@ -131,6 +138,43 @@
     if (p.idle) rest.push(p.idle + ' idle');
     if (p.ended) rest.push(p.ended + ' ended');
     return rest.join(' · ') || plural(p.sessions, 'session');
+  }
+
+  const needWord = (n) => n + (n === 1 ? ' needs you' : ' need you');
+  const docTitle = (n) => (n > 0 ? '(' + n + ') Crewdeck' : 'Crewdeck');
+  function waiting(since, now) {
+    const t = parse(since);
+    return t == null ? '' : 'waiting ' + duration(now - t);
+  }
+
+  // One line saying what is being asked. Fields may be missing (some event
+  // shapes are known only from documentation), so every branch has a fallback.
+  function askLine(a) {
+    const x = a || {};
+    const str = (v) => (typeof v === 'string' ? v.trim() : '');
+    if (x.kind === 'decision') {
+      const qs = Array.isArray(x.questions) ? x.questions : [];
+      const first = qs[0] ? str(qs[0].question) || str(qs[0].header) : '';
+      if (!first) return ASK_WORD.decision;
+      return first + (qs.length > 1 ? ' (+' + plural(qs.length - 1, 'more question', 'more questions') + ')' : '');
+    }
+    if (x.kind === 'approval' || x.kind === 'input') {
+      if (str(x.tool) && str(x.detail)) return str(x.tool) + ': ' + str(x.detail);
+      if (str(x.text)) return str(x.text);
+      if (str(x.tool)) return 'Use ' + str(x.tool);
+      return ASK_WORD[x.kind];
+    }
+    if (x.kind === 'question') return str(x.text) || ASK_WORD.question;
+    return 'Needs you';
+  }
+
+  // Every open item across sessions, oldest first, with its session.
+  function openAsks(sessions) {
+    const out = [];
+    for (const s of sessions || []) {
+      for (const a of s.asks || []) out.push({ ...a, sessionId: s.id, cwd: s.cwd, title: s.title });
+    }
+    return out.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
   }
 
   // The session after `currentId` with this phase; sessions arrive most
@@ -199,7 +243,7 @@
   function entryVisible(e, mode, agentId) {
     if (mode === 'yours') return false;
     if (agentId && e.agentId !== agentId && e.byAgentId !== agentId) return false;
-    if (mode === 'handoffs') return e.kind === 'handoff' || e.kind === 'agent_done' || (e.kind === 'reply' && !!e.text);
+    if (mode === 'handoffs') return e.kind === 'handoff' || e.kind === 'ask' || e.kind === 'resolved' || e.kind === 'agent_done' || (e.kind === 'reply' && !!e.text);
     return true;
   }
 
@@ -207,6 +251,11 @@
   // is set, so that part can refresh on its own.
   function sessionMeta(s, now) {
     const word = PHASE_WORD[s.phase] || 'Idle';
+    if (s.phase === 'needs_you') {
+      const asks = (s.asks || []).slice().sort((a, b) => (a.since < b.since ? -1 : 1));
+      const what = asks.length > 1 ? asks.length + ' open items' : ASK_WORD[(asks[0] || {}).kind] || 'Waiting for you';
+      return { text: word + ' · ' + what + ' · ', at: asks[0] ? asks[0].since : s.lastAt };
+    }
     if (s.phase === 'working') {
       const quiet = now - (parse(s.lastAt) || now);
       if (quiet >= QUIET_AFTER_MS) return { text: word + ' · quiet ' + duration(quiet), at: null };
@@ -222,7 +271,8 @@
   }
 
   const api = {
-    IDLE_AFTER_MS, QUIET_AFTER_MS, PHASES, PHASE_WORD, AGENT_WORD,
+    IDLE_AFTER_MS, QUIET_AFTER_MS, PHASES, PHASE_WORD, AGENT_WORD, ASK_WORD,
+    needWord, docTitle, waiting, askLine, openAsks,
     ago, clock, clockSec, fullDate, duration, durationLong, plural, shortType, tildePath, cut,
     toolLabel, toolsList, sessionPhase, topPhase, projectLine, nextSession, orderAgents, track,
     buildTurns, entryVisible, sessionMeta,

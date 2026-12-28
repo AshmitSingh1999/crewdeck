@@ -3,7 +3,7 @@
 // sessions, the agents that were handed work inside each one, and a short
 // summarised timeline of what happened.
 
-const { sessionPhase, topPhase } = require('./view');
+const { sessionPhase, topPhase, askLine } = require('./view');
 
 const short = (type) => (type || 'agent').split(':').pop();
 const MAX_TIMELINE = 150;
@@ -35,6 +35,69 @@ function addTool(s, who, agentId, tool, ts) {
 
 const bump = (map, key) => { map[key] = (map[key] || 0) + 1; };
 
+// ---- "Needs you": things a session is blocked on the user for ----
+// decision: an AskUserQuestion call, open until that tool returns.
+// approval / input: a permission request or an MCP input dialog. No event
+//   says it was answered, so the next event from the same thread clears it.
+// question: Claude's reply ended with a question, open until your next prompt.
+const NOTIFY_KIND = { permission_prompt: 'approval', elicitation_dialog: 'input' };
+const str = (v) => (typeof v === 'string' ? v : '');
+
+function raise(s, ev, kind, fields) {
+  const agentId = str(ev.agent_id);
+  const agent = agentId ? s._byId.get(agentId) : null;
+  const item = {
+    id: kind + ':' + ev.ts + ':' + (agentId || 'main'), kind, since: ev.ts,
+    agentId, agent: agentId ? (agent ? agent.name : short(ev.agent_type)) : '', task: agent ? agent.task : '',
+    ...fields,
+  };
+  s.asks.push(item);
+  const entry = { ts: ev.ts, kind: 'ask', askKind: kind, who: item.agent || 'chief', text: askLine(item), askId: item.id };
+  if (agentId) entry.agentId = agentId;
+  addEntry(s, entry);
+  return item;
+}
+
+function resolve(s, ev, keep, word) {
+  const left = [];
+  for (const a of s.asks) {
+    if (keep(a)) { left.push(a); continue; }
+    const entry = { ts: ev.ts, kind: 'resolved', askKind: a.kind, who: a.agent || 'chief', text: word, about: askLine(a), askId: a.id };
+    if (a.agentId) entry.agentId = a.agentId;
+    addEntry(s, entry);
+  }
+  s.asks = left;
+}
+
+// Applies the clearing rules for one event, before the event itself is handled.
+function clearAsks(s, ev) {
+  if (!s.asks.length || ev.event === 'Notification') return;
+  const from = str(ev.agent_id);
+  const realPrompt = ev.event === 'UserPromptSubmit' && !NOTICE.test(ev.prompt || '');
+  const turnEdge = ev.event === 'UserPromptSubmit' || ev.event === 'Stop' || ev.event === 'SessionEnd';
+  const askTool = ev.tool_name === 'AskUserQuestion';
+  // Answering a decision: the tool returns, in the thread that asked.
+  if ((ev.event === 'PostToolUse' || ev.event === 'PostToolUseFailure') && askTool) {
+    let done = false;
+    const word = ev.event === 'PostToolUse' ? 'You answered' : 'Resolved';
+    resolve(s, ev, (a) => {
+      if (done || a.kind !== 'decision' || a.agentId !== from) return true;
+      done = true;
+      return false;
+    }, word);
+  }
+  if (ev.event === 'SessionEnd') { resolve(s, ev, () => false, 'Resolved'); return; }
+  if (realPrompt) resolve(s, ev, (a) => a.kind !== 'question', 'You answered');
+  if (turnEdge && !from) resolve(s, ev, (a) => a.kind !== 'decision', 'Resolved');
+  // Approvals: the next event from the thread that asked. The main thread's
+  // prompt or stop also clears an agent's, since the turn has moved on.
+  resolve(s, ev, (a) => {
+    if (a.kind !== 'approval' && a.kind !== 'input') return true;
+    if (a.agentId) return !(from === a.agentId || (!from && turnEdge));
+    return !!from;
+  }, 'Resolved');
+}
+
 function buildState(events, now = Date.now()) {
   const sessions = new Map();
 
@@ -45,17 +108,20 @@ function buildState(events, now = Date.now()) {
       s = {
         id: ev.session_id, cwd: ev.cwd || '', startedAt: ev.ts, lastAt: ev.ts,
         status: 'working', request: '', lastReply: '', lastTool: '', prompts: 0, toolCalls: 0, tools: {},
-        endReason: '', timelineTruncated: false,
+        endReason: '', timelineTruncated: false, asks: [],
         agents: [], timeline: [], _pending: [], _byId: new Map(), _lastReal: '', _resumed: false,
       };
       sessions.set(ev.session_id, s);
     }
-    s.lastAt = ev.ts;
+    // An idle reminder from Claude Code is not activity in the session.
+    const quietNote = ev.event === 'Notification' && !NOTIFY_KIND[ev.notification_type];
+    if (!quietNote) s.lastAt = ev.ts;
     // The folder the session started in identifies its project; later events
     // from agents working elsewhere must not move it.
     if (!s.cwd && ev.cwd) s.cwd = ev.cwd;
     const agent = ev.agent_id ? s._byId.get(ev.agent_id) : null;
     if (agent) agent.lastAt = ev.ts;
+    clearAsks(s, ev);
 
     switch (ev.event) {
       case 'SessionStart':
@@ -89,6 +155,34 @@ function buildState(events, now = Date.now()) {
         if (agent) { agent.lastTool = ev.tool_name; agent.toolCalls += 1; bump(agent.tools, tool); }
         else if (!ev.agent_id) { s.lastTool = ev.tool_name; s.status = 'working'; bump(s.tools, tool); }
         if (!handoff) addTool(s, agent ? agent.name : ev.agent_id ? short(ev.agent_type) : 'chief', ev.agent_id, tool, ev.ts);
+        if (ev.tool_name === 'AskUserQuestion') {
+          const qs = Array.isArray(ev.questions) ? ev.questions : [];
+          raise(s, ev, 'decision', {
+            questions: qs.filter((q) => q && typeof q === 'object').map((q) => ({
+              question: str(q.question), header: str(q.header),
+              options: Array.isArray(q.options) ? q.options.filter((o) => typeof o === 'string') : [],
+            })),
+          });
+        }
+        break;
+      }
+      case 'PermissionRequest': {
+        // The same request may already be open (one request per thread at a time).
+        const from = str(ev.agent_id);
+        if (s.asks.some((a) => a.kind === 'approval' && a.agentId === from)) {
+          s.asks = s.asks.filter((a) => !(a.kind === 'approval' && a.agentId === from));
+        }
+        raise(s, ev, 'approval', { tool: str(ev.tool_name), detail: str(ev.detail), text: '' });
+        break;
+      }
+      case 'Notification': {
+        const kind = NOTIFY_KIND[ev.notification_type];
+        if (!kind) break;
+        // Claude Code also notifies about a prompt already open as a request
+        // or a question dialog; keep one item and add the message to it.
+        const open = s.asks.find((a) => a.kind === kind || a.kind === 'decision');
+        if (open) { if (!open.text && open.kind !== 'decision') open.text = str(ev.message); break; }
+        raise(s, ev, kind, { tool: '', detail: '', text: str(ev.message) });
         break;
       }
       case 'SubagentStart': {
@@ -119,7 +213,10 @@ function buildState(events, now = Date.now()) {
       case 'Stop':
         s.status = 'waiting';
         s.lastReply = ev.summary || s.lastReply;
+        // A newer reply replaces an earlier unanswered question.
+        s.asks = s.asks.filter((a) => a.kind !== 'question');
         addEntry(s, { ts: ev.ts, kind: 'reply', who: 'chief', text: ev.summary || '' });
+        if (str(ev.question)) raise(s, ev, 'question', { text: str(ev.question) });
         break;
       case 'SessionEnd':
         s.status = 'ended';
@@ -152,7 +249,7 @@ function buildProjects(sessions, savedPaths = [], now = Date.now()) {
     if (!projects.has(p)) {
       projects.set(p, {
         path: p, name: p.split('/').filter(Boolean).pop() || p, saved: false,
-        sessions: 0, working: 0, yourTurn: 0, idle: 0, ended: 0, phase: null, lastAt: null,
+        sessions: 0, needsYou: 0, working: 0, yourTurn: 0, idle: 0, ended: 0, phase: null, lastAt: null,
       });
     }
     return projects.get(p);
@@ -164,7 +261,9 @@ function buildProjects(sessions, savedPaths = [], now = Date.now()) {
     const pr = get(s.cwd);
     const phase = s.phase || sessionPhase(s, now);
     pr.sessions += 1;
-    pr[KEY[phase]] += 1;
+    // needsYou counts open items; a session that needs you is in no other count.
+    pr.needsYou += (s.asks || []).length;
+    if (KEY[phase]) pr[KEY[phase]] += 1;
     pr.phase = topPhase([pr.phase, phase]);
     if (!pr.lastAt || s.lastAt > pr.lastAt) pr.lastAt = s.lastAt;
   }
